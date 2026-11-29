@@ -258,9 +258,11 @@ class _LoginPageState extends State<LoginPage> {
         ),
       ),
     ]),
-    const SizedBox(height: AuthSpacing.x6),
+    const SizedBox(height: AuthSpacing.x4),
+    AuthFooterLink(prompt: 'Belum punya akun?', action: 'Daftar', onTap: _loading ? null : () => _switchMode(true)),
+    const SizedBox(height: AuthSpacing.x3),
     AuthPrimaryButton(label: 'Masuk', loading: _loading, onPressed: _submit),
-    const SizedBox(height: AuthSpacing.x5),
+    const SizedBox(height: AuthSpacing.x4),
     const Row(children: [
       Expanded(child: Divider(color: Color(0xFFE8EAED))),
       Padding(
@@ -269,12 +271,10 @@ class _LoginPageState extends State<LoginPage> {
       ),
       Expanded(child: Divider(color: Color(0xFFE8EAED))),
     ]),
-    const SizedBox(height: AuthSpacing.x5),
+    const SizedBox(height: AuthSpacing.x4),
     GoogleSignInButton(
       onPressed: _loading ? null : _handleGoogleSignIn,
     ),
-    const SizedBox(height: AuthSpacing.x6),
-    AuthFooterLink(prompt: 'Belum punya akun?', action: 'Daftar', onTap: _loading ? null : () => _switchMode(true)),
   ]);
 
   Widget _registerForm() => Column(children: [
