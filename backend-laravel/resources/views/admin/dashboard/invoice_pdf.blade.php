@@ -273,7 +273,7 @@
         <tbody>
             @forelse($groomingPaidHariIni ?? [] as $index => $g)
                 @php
-                    $gTotal = (float) ($g->total_price ?? $g->price ?? $g->service->price ?? 0);
+                    $gTotal = (float) ($g->service->price ?? $g->total_price ?? $g->price ?? 0);
                 @endphp
                 <tr>
                     <td class="text-center font-bold">{{ $index + 1 }}</td>
@@ -294,7 +294,7 @@
                     <td>
                         <span class="badge-paid">LUNAS</span>
                         <div class="text-muted" style="margin-top: 2px;">
-                            {{ strtoupper($g->payment_method ?? ($g->midtrans_order_id ? 'MIDTRANS' : 'MANUAL')) }}
+                            {{ strtoupper($g->midtrans_payment_method ?? $g->payment_method ?? ($g->midtrans_order_id ? 'MIDTRANS' : 'MANUAL')) }}
                         </div>
                     </td>
                     <td class="text-right font-bold" style="color: #0f172a;">

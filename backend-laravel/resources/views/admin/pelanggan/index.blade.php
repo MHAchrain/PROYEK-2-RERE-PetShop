@@ -21,10 +21,21 @@
             @endif
         </form>
 
-        <a href="{{ route('admin.pelanggan.export') }}" class="px-3.5 py-2 rounded-xl border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 font-bold text-xs flex items-center gap-2 shadow-sm transition">
-            <i class="fa-solid fa-file-excel text-emerald-600"></i>
-            <span>Export Data Pelanggan</span>
-        </a>
+        <div class="flex items-center gap-2">
+            @php
+                $nextSort = ($sort ?? 'terbaru') === 'terlama' ? 'terbaru' : 'terlama';
+            @endphp
+            <a href="{{ route('admin.pelanggan.index', array_merge(request()->only('search'), ['sort' => $nextSort])) }}"
+               class="px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs flex items-center gap-2 shadow-sm transition">
+                <i class="fa-solid {{ ($sort ?? 'terbaru') === 'terlama' ? 'fa-arrow-up-short-wide' : 'fa-arrow-down-wide-short' }} text-brand-600"></i>
+                <span>{{ ($sort ?? 'terbaru') === 'terlama' ? 'Terlama di Atas' : 'Terbaru di Atas' }}</span>
+            </a>
+
+            <a href="{{ route('admin.pelanggan.export') }}" class="px-3.5 py-2 rounded-xl border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 font-bold text-xs flex items-center gap-2 shadow-sm transition">
+                <i class="fa-solid fa-file-excel text-emerald-600"></i>
+                <span>Export Data Pelanggan</span>
+            </a>
+        </div>
     </div>
 
     <!-- TABEL PELANGGAN -->

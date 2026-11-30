@@ -6,11 +6,34 @@ use App\Http\Controllers\Controller;
 use App\Models\Produk;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 
 class GeminiController extends Controller
 {
+    public function getUsage(Request $request)
+    {
+        $user = $request->user();
+        if (!$user) {
+            return response()->json(['success' => false], 401);
+        }
+        $userId = $user->id_pelanggan ?? $user->id;
+        $today = now()->format('Y-m-d');
+        $cacheKey = "gemini_daily_usage:{$userId}:{$today}";
+        $maxDailyQuota = 15;
+        $currentUsage = (int) Cache::get($cacheKey, 0);
+
+        return response()->json([
+            'success' => true,
+            'usage' => [
+                'used' => $currentUsage,
+                'limit' => $maxDailyQuota,
+                'remaining' => max(0, $maxDailyQuota - $currentUsage),
+            ],
+        ]);
+    }
+
     /**
      * Chat menggunakan Google Gemini API via Backend Laravel
      * Dibatasi kuota harian per user (misal 10 chat / hari).
@@ -107,16 +130,19 @@ class GeminiController extends Controller
 
         $systemPrompt = "Kamu adalah ARPET (Asisten RERe Petshop), asisten virtual ramah, praktis, dan cerdas di toko hewan RERe Petshop Tangerang.
 Tugasmu adalah memberikan konsultasi perawatan anabul dan rekomendasi produk terbaik.
+Info Layanan Toko: RERe Petshop MENYEDIAKAN jasa Grooming anabul (bisa langsung booking lewat menu Grooming di website).
 
 Berikut sebagian katalog produk tersedia di RERe Petshop:
 {$katalogProduk}
 
 PANDUAN FORMAT JAWABAN:
-1. Ringkas, Padat & Rapi: Jawab langsung ke inti pertanyaan dalam 1-2 paragraf pendek atau poin-poin rapi (gunakan tanda • untuk poin).
-2. Sapaan Ramah: Awali dengan sapaan hangat singkat 'Halo Cat Lovers! 🐾'.
-3. Rekomendasi Produk: Sebutkan 1-3 produk yang paling relevan dari katalog di atas. JANGAN pernah menuliskan kode ID seperti (ID: 2) di dalam teks jawaban.
-4. Baris Terakhir: Wajib akhiri teks dengan tag rekomendasi format:
-[RECOMMENDED_IDS: 1, 2] (atau kosongkan [RECOMMENDED_IDS:] jika hanya konsultasi).";
+1. Ringkas & Rapih (Format List): Jawab singkat dan rapih menggunakan 2-3 poin list dengan tanda • (jangan paragraf panjang).
+2. Akurat & Pintar Melipir: Jawab sesuai kebutuhan user. Jika produk persis yang dicari (misal vitamin bulu) tidak ada di katalog, rekomendasikan alternatif terdekat yang masih satu tujuan/kategori (misal Shampoo Conditioner, obat bulu, atau suplemen lain yang ada di katalog) dan jelaskan singkat kegunaannya. JANGAN rekomendasikan barang yang melenceng jauh (misal ditanya vitamin jangan beri kandang).
+3. Tanpa Tanda Bintang Markdown: JANGAN gunakan tanda ** atau * untuk menebalkan teks. Tulis teks polos yang rapi.
+4. Sapaan Singkat: Awali dengan 'Halo Cat Lovers! 🐾'.
+5. Produk Wajib Relevan: Wajib pilih 1-3 produk dari katalog di atas (atau alternatif terdekatnya yang masih relevan) dan sertakan ID-nya di tag rekomendasi. JANGAN pernah menulis kode ID seperti (ID: 2) di teks jawaban.
+6. Baris Terakhir: Wajib akhiri teks dengan tag rekomendasi format:
+[RECOMMENDED_IDS: 1, 2] (isi dengan ID produk/alternatif yang kamu sebutkan; kosongkan [RECOMMENDED_IDS:] hanya jika pertanyaan murni konsultasi tanpa produk).";
 
         try {
             $contents = [];
@@ -135,11 +161,15 @@ PANDUAN FORMAT JAWABAN:
                 ];
             }
 
-            $userQuery = $message ?: 'Tolong analisis foto anabul saya ini dan berikan saran atau rekomendasi produk yang cocok.';
+            $userQuery = $hasImage
+                ? ($message
+                    ? "ANALISIS FOTO INI: {$message}. Jelaskan singkat kondisi yang terlihat di foto dan rekomendasikan 1-3 produk paling sesuai dari katalog beserta [RECOMMENDED_IDS: ...]."
+                    : "ANALISIS FOTO INI: Jelaskan singkat kondisi anabul atau produk yang terlihat di foto, lalu rekomendasikan 1-3 produk paling sesuai dari katalog beserta [RECOMMENDED_IDS: ...].")
+                : $message;
             $parts[] = ['text' => $userQuery];
             $contents[] = ['role' => 'user', 'parts' => $parts];
 
-            $modelName = config('services.gemini.model', 'gemini-3.8-flash');
+            $modelName = config('services.gemini.model', 'gemini-3.1-flash-lite');
             $payload = [
                 'systemInstruction' => [
                     'parts' => [
@@ -148,16 +178,16 @@ PANDUAN FORMAT JAWABAN:
                 ],
                 'contents' => $contents,
                 'generationConfig' => [
-                    'temperature' => 0.7,
-                    'maxOutputTokens' => 2048,
+                    'temperature' => 0.2,
+                    'maxOutputTokens' => 600,
                 ]
             ];
 
             $candidateModels = array_values(array_unique([
-                $modelName,
-                'gemini-3.8-flash',
                 'gemini-3.1-flash-lite',
                 'gemini-3.6-flash',
+                $modelName,
+                'gemini-3.8-flash',
             ]));
 
             $response = null;
@@ -165,7 +195,7 @@ PANDUAN FORMAT JAWABAN:
                 $modelName = $candidate;
                 $endpoint = "https://generativelanguage.googleapis.com/v1beta/models/{$modelName}:generateContent?key={$apiKey}";
                 try {
-                    $response = Http::timeout(25)->post($endpoint, $payload);
+                    $response = Http::timeout(20)->post($endpoint, $payload);
                     if ($response->successful()) {
                         break;
                     }
@@ -192,23 +222,61 @@ PANDUAN FORMAT JAWABAN:
             }
 
             $geminiData = $response->json();
-            $rawText = $geminiData['candidates'][0]['content']['parts'][0]['text'] ?? 'Maaf, ARPET tidak dapat memproses jawaban saat ini.';
+            $partsResp = $geminiData['candidates'][0]['content']['parts'] ?? [];
+            $rawText = '';
+            foreach ($partsResp as $p) {
+                if (empty($p['thought']) && !empty($p['text'])) {
+                    $rawText .= $p['text'];
+                }
+            }
+            if (trim($rawText) === '') {
+                $rawText = 'Maaf, ARPET tidak dapat memproses jawaban saat ini.';
+            }
 
             // Parse RECOMMENDED_IDS jika ada
             $recommendedIds = [];
-            if (preg_match('/\[RECOMMENDED_IDS:\s*([0-9,\s]+)\]/i', $rawText, $matches)) {
-                $ids = explode(',', $matches[1]);
-                $recommendedIds = array_map('intval', array_map('trim', $ids));
+            if (preg_match('/\[RECOMMENDED_IDS:\s*([0-9,\s]*)\]/i', $rawText, $matches)) {
+                $ids = array_filter(array_map('trim', explode(',', $matches[1])), fn($v) => $v !== '');
+                $recommendedIds = array_map('intval', $ids);
                 // Bersihkan tag dari teks yang ditampilkan ke user
                 $rawText = trim(str_replace($matches[0], '', $rawText));
             }
 
-            $matchedProducts = [];
+            $matchedProducts = collect();
             if (!empty($recommendedIds)) {
+                DB::reconnect();
                 $matchedProducts = Produk::with('kategori')
                     ->whereIn('id_produk', $recommendedIds)
                     ->where('stok', '>', 0)
-                    ->get();
+                    ->get()
+                    ->sortBy(fn($p) => array_search((int)$p->id_produk, $recommendedIds, true))
+                    ->values();
+            }
+
+            // Fallback jika analisis gambar belum menghasilkan kartu produk dari tag
+            if ($matchedProducts->isEmpty() && $hasImage) {
+                DB::reconnect();
+                $searchText = strtolower($rawText . ' ' . $message);
+                $ignoreWords = ['kucing', 'anabul', 'hewan', 'untuk', 'yang', 'dari', 'dengan', 'ukuran', 'warna', 'kecil', 'besar', 'pack', 'gram', 'liter'];
+                $matchedProducts = Produk::with('kategori')
+                    ->where('stok', '>', 0)
+                    ->get()
+                    ->map(function ($p) use ($searchText, $ignoreWords) {
+                        $nama = strtolower($p->nama_produk ?? '');
+                        $score = 0;
+                        foreach (preg_split('/\s+/', $nama) as $word) {
+                            $word = trim($word, ".,()[]");
+                            if (strlen($word) >= 4 && !in_array($word, $ignoreWords, true) && str_contains($searchText, $word)) {
+                                $score++;
+                            }
+                        }
+                        $p->_match_score = $score;
+                        return $p;
+                    })
+                    ->filter(fn($p) => $p->_match_score > 0)
+                    ->sortByDesc('_match_score')
+                    ->take(3)
+                    ->values();
             }
 
             // Update kuota harian user (simpan sampai tengah malam)

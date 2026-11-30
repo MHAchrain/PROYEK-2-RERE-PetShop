@@ -87,6 +87,11 @@ class RecommendationController extends Controller
             $aiMode = 'error';
         }
 
+        // ✅ Jika AI service tidak mengirim categories (misal mode ollama), infer dari pesan user
+        if (empty($categories) && $message !== '') {
+            $categories = $this->inferCategoriesFromMessage($message);
+        }
+
         // ✅ Cuma cari produk kalau AI-nya sukses
         // Mode "special" (grooming CTA) & "off_topic" nggak perlu produk
         $successModes = ['ollama', 'gemini_vision', 'rule_based'];
@@ -127,6 +132,7 @@ class RecommendationController extends Controller
         ?string $ageGroup = null, array $categories = [], ?string $sortBy = null,
         bool $cheapestOnly = false, bool $expensiveOnly = false, ?int $limit = null
     ) {
+        \Illuminate\Support\Facades\DB::reconnect();
         $allProducts = Produk::with('kategori')->where('stok', '>', 0)->get();
 
         if ($allProducts->isEmpty()) return collect();
@@ -163,6 +169,7 @@ class RecommendationController extends Controller
                     return str_contains($nama, 'shampoo') || str_contains($nama, 'sampo')
                         || str_contains($desk, 'shampoo') || str_contains($desk, 'sampo');
 
+                case 'vitamin':
                 case 'obat':
                     return $katId === 2
                         && !str_contains($nama, 'shampoo')
@@ -170,7 +177,10 @@ class RecommendationController extends Controller
                         && !str_contains($nama, 'parfum')
                         && (
                             str_contains($nama, 'obat') || str_contains($nama, 'detick')
-                            || str_contains($nama, 'tetes') || str_contains($desk, 'kutu')
+                            || str_contains($nama, 'tetes') || str_contains($nama, 'vitamin')
+                            || str_contains($nama, 'suplemen') || str_contains($nama, 'nutri')
+                            || str_contains($desk, 'vitamin') || str_contains($desk, 'suplemen')
+                            || str_contains($desk, 'imun') || str_contains($desk, 'kutu')
                             || str_contains($desk, 'jamur') || str_contains($desk, 'luka')
                             || str_contains($desk, 'scabies') || str_contains($desk, 'cacing')
                             || str_contains($desk, 'antiparasit')
@@ -225,6 +235,14 @@ class RecommendationController extends Controller
 
             if ($catHit->isNotEmpty()) {
                 $pool = $catHit;
+            } elseif (!empty(array_intersect(array_map('strtolower', $categories), ['vitamin', 'obat']))) {
+                // Jika vitamin/obat persis tidak ada, tampilkan kategori obat (kategori 2 non-shampoo/parfum)
+                $altHit = $pool->filter(fn($prod) => (int)($prod->id_kategori ?? 0) === 2
+                    && !str_contains(strtolower($prod->nama_produk ?? ''), 'shampoo')
+                    && !str_contains(strtolower($prod->nama_produk ?? ''), 'sampo')
+                    && !str_contains(strtolower($prod->nama_produk ?? ''), 'parfum'));
+                if ($altHit->isEmpty()) return collect();
+                $pool = $altHit;
             } else {
                 return collect();
             }
@@ -308,7 +326,12 @@ class RecommendationController extends Controller
         $filtered = $scored->filter(fn($p) => $p->relevance_score >= $threshold);
 
         if ($filtered->isEmpty()) {
-            return collect();
+            // Jika kategori sudah terfilter relevan (misal melipir ke shampo/obat), tetap tampilkan produk dari pool
+            if (!empty($categories) && $pool->isNotEmpty()) {
+                $filtered = $pool;
+            } else {
+                return collect();
+            }
         }
 
         if ($cheapestOnly) {
@@ -344,5 +367,21 @@ class RecommendationController extends Controller
         }
 
         return !empty($found) ? $found : ['kucing'];
+    }
+
+    protected function inferCategoriesFromMessage(string $text): array
+    {
+        $t = strtolower($text);
+        $cats = [];
+        if (preg_match('/\b(vitamin|suplemen|imun|obat|kutu|jamur|scabies|cacing|luka|tetes)\b/', $t)) $cats[] = 'vitamin';
+        if (preg_match('/\b(shampoo|sampo|mandi)\b/', $t)) $cats[] = 'shampo';
+        if (preg_match('/\b(parfum|pewangi)\b/', $t)) $cats[] = 'parfum';
+        if (preg_match('/\b(makanan|pakan|kibble|dry\s*food|wet\s*food|snack|whiskas|bolt|royal\s*canin|cat\s*choize|meo|felibite|cleo|maxi|excel)\b/', $t)) $cats[] = 'makanan';
+        if (preg_match('/\b(susu|dot|kitten\s*milk)\b/', $t)) $cats[] = 'susu';
+        if (preg_match('/\b(pasir|tofu|litter)\b/', $t)) $cats[] = 'pasir';
+        if (preg_match('/\b(kandang|litter\s*box|tempat\s*makan|spetan|cargo)\b/', $t)) $cats[] = 'perlengkapan';
+        if (preg_match('/\b(mainan|bola|tongkat|laser)\b/', $t)) $cats[] = 'mainan';
+        if (preg_match('/\b(kalung|baju|aksesoris)\b/', $t)) $cats[] = 'aksesoris';
+        return array_values(array_unique($cats));
     }
 }

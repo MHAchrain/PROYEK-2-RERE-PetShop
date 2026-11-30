@@ -33,7 +33,7 @@ class DashboardController extends Controller
             ->whereIn('status', ['terjadwal', 'dikonfirmasi', 'selesai'])
             ->get()
             ->sum(function ($g) {
-                return (float) ($g->total_price ?? $g->price ?? $g->service->price ?? 0);
+                return (float) ($g->service->price ?? $g->total_price ?? $g->price ?? 0);
             });
 
         $totalPendapatanHariIni = $pendapatanTokoHariIni + $pendapatanGroomingHariIni;
@@ -45,9 +45,11 @@ class DashboardController extends Controller
             ->take(6)
             ->get();
 
-        // 3. Grooming Hari Ini (Kolom database TiDB: date & time)
+        // 3. Grooming Terjadwal (Hari ini & mendatang yang sudah dibayar & status terjadwal)
         $groomingHariIni = GroomingBooking::with(['service', 'pelanggan'])
-            ->whereDate('date', $today)
+            ->whereDate('date', '>=', $today)
+            ->where('status', 'terjadwal')
+            ->orderBy('date', 'asc')
             ->orderBy('time', 'asc')
             ->take(6)
             ->get();
@@ -59,16 +61,25 @@ class DashboardController extends Controller
             ->take(5)
             ->get();
 
-        // 5. Statistik Penjualan 7 Hari Terakhir
+        // 5. Statistik Penjualan 7 Hari Terakhir (Toko + Grooming yang sudah lunas)
         $chartDates = [];
         $chartTotals = [];
         for ($i = 6; $i >= 0; $i--) {
             $date = Carbon::today()->subDays($i);
             $chartDates[] = $date->translatedFormat('d M');
-            $sum = (float) Pesanan::whereDate('tanggal_pesanan', $date)
-                ->whereIn('status_pesanan', ['diproses', 'dikirim', 'selesai'])
+            $sumToko = (float) Pesanan::whereDate('tanggal_pesanan', $date)
+                ->whereHas('pembayaran', function ($p) {
+                    $p->where('status_bayar', 'paid');
+                })
                 ->sum('total');
-            $chartTotals[] = $sum;
+            $sumGrooming = (float) GroomingBooking::with('service')
+                ->whereDate('created_at', $date)
+                ->whereIn('status', ['terjadwal', 'dikonfirmasi', 'selesai'])
+                ->get()
+                ->sum(function ($g) {
+                    return (float) ($g->service->price ?? $g->total_price ?? $g->price ?? 0);
+                });
+            $chartTotals[] = $sumToko + $sumGrooming;
         }
 
         return view('admin.dashboard.index', compact(
@@ -108,8 +119,31 @@ class DashboardController extends Controller
             ->latest('id')
             ->get();
 
+        try {
+            \Midtrans\Config::$serverKey = config('midtrans.server_key');
+            \Midtrans\Config::$isProduction = (bool) config('midtrans.is_production', false);
+            foreach ($groomingPaidHariIni as $g) {
+                if (!empty($g->midtrans_order_id)) {
+                    try {
+                        $s = (object) \Midtrans\Transaction::status($g->midtrans_order_id);
+                        $pt = $s->payment_type ?? null;
+                        $bank = $s->va_numbers[0]->bank ?? null;
+                        if ($pt === 'bank_transfer' && $bank) {
+                            $g->midtrans_payment_method = strtoupper($bank) . ' VA';
+                        } elseif ($pt === 'echannel') {
+                            $g->midtrans_payment_method = 'MANDIRI VA';
+                        } elseif (!empty($pt)) {
+                            $g->midtrans_payment_method = strtoupper(str_replace('_', ' ', $pt));
+                        }
+                    } catch (\Throwable $e) {
+                    }
+                }
+            }
+        } catch (\Throwable $e) {
+        }
+
         $subtotalGrooming = (float) $groomingPaidHariIni->sum(function ($g) {
-            return (float) ($g->total_price ?? $g->price ?? $g->service->price ?? 0);
+            return (float) ($g->service->price ?? $g->total_price ?? $g->price ?? 0);
         });
 
         $totalPendapatanHariIni = $subtotalToko + $subtotalGrooming;

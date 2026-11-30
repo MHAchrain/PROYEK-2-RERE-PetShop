@@ -23,9 +23,16 @@ class PelangganController extends Controller
             });
         }
 
-        $pelanggans = $query->latest('id_pelanggan')->paginate(15)->withQueryString();
+        $sort = $request->get('sort', 'terbaru');
+        if ($sort === 'terlama') {
+            $query->oldest('id_pelanggan');
+        } else {
+            $query->latest('id_pelanggan');
+        }
 
-        return view('admin.pelanggan.index', compact('pelanggans'));
+        $pelanggans = $query->paginate(15)->withQueryString();
+
+        return view('admin.pelanggan.index', compact('pelanggans', 'sort'));
     }
 
     public function show(Pelanggan $pelanggan)
