@@ -2,6 +2,9 @@ import 'package:app_rere_petshop/constants/app_colors.dart';
 import 'package:app_rere_petshop/pages/groombook/widgets/grooming_booking_formatters.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import 'package:pdf/pdf.dart';
+import 'package:pdf/widgets.dart' as pw;
+import 'package:printing/printing.dart';
 
 class InvoicePage extends StatelessWidget {
   const InvoicePage._({
@@ -37,6 +40,13 @@ class InvoicePage extends StatelessWidget {
         backgroundColor: AppColors.white,
         foregroundColor: AppColors.textPrimary,
         elevation: 0,
+        actions: [
+          IconButton(
+            tooltip: 'Cetak / Simpan PDF',
+            onPressed: _printInvoice,
+            icon: const Icon(Icons.print_outlined),
+          ),
+        ],
       ),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(16),
@@ -276,6 +286,145 @@ class InvoicePage extends StatelessWidget {
           ],
         ),
       ],
+    );
+  }
+
+  Future<void> _printInvoice() async {
+    final doc = pw.Document();
+    doc.addPage(
+      pw.Page(
+        pageFormat: PdfPageFormat.roll57,
+        margin: const pw.EdgeInsets.all(8),
+        build: (pw.Context ctx) {
+          if (isGrooming) {
+            final code = '${data['kodeBooking'] ?? 'GRM-${data['id'] ?? ''}'}';
+            final dateValue = '${data['date'] ?? ''}';
+            final date = DateTime.tryParse(dateValue);
+            final dateLabel = date == null
+                ? dateValue
+                : GroomingBookingFormatters.longDate(date.toLocal());
+            final time = '${data['time'] ?? '-'}';
+            final petName = '${data['petName'] ?? '-'}';
+            final petType = '${data['petType'] ?? '-'}';
+            final service = '${data['serviceName'] ?? 'Grooming'}';
+            final status = '${data['status'] ?? 'menunggu_pembayaran'}';
+            final price = GroomingBookingFormatters.number(data['price']);
+
+            return pw.Column(
+              crossAxisAlignment: pw.CrossAxisAlignment.start,
+              children: [
+                pw.Center(
+                  child: pw.Text('RERE PETSHOP',
+                      style: pw.TextStyle(
+                          fontSize: 11, fontWeight: pw.FontWeight.bold)),
+                ),
+                pw.Center(
+                  child: pw.Text('INVOICE GROOMING',
+                      style: const pw.TextStyle(fontSize: 8)),
+                ),
+                pw.Divider(),
+                _pdfRow('Kode', code),
+                _pdfRow('Tanggal', '$dateLabel $time'),
+                _pdfRow('Anabul', '$petName ($petType)'),
+                _pdfRow('Status', status.toUpperCase()),
+                pw.Divider(),
+                _pdfRow(service, GroomingBookingFormatters.rupiah(price)),
+                pw.Divider(),
+                _pdfRow('TOTAL', GroomingBookingFormatters.rupiah(price),
+                    bold: true),
+              ],
+            );
+          }
+
+          final orderId = data['id_pesanan']?.toString() ?? '-';
+          final kode = data['kode_pesanan']?.toString() ?? 'INV-$orderId';
+          final tanggal = data['tanggal_pesanan']?.toString() ?? '-';
+          final status = data['status_pesanan']?.toString() ?? 'baru';
+          final details =
+              (data['details'] as List? ?? const []).whereType<Map>().toList();
+          final pembayaran = data['pembayaran'] as Map?;
+          final pengiriman = data['pengiriman'] as Map?;
+          final ongkir = num.tryParse(
+                pengiriman?['biaya_ongkir']?.toString() ??
+                    data['ongkir']?.toString() ??
+                    '0',
+              ) ??
+              0;
+          final total =
+              num.tryParse(data['total_harga']?.toString() ?? '0') ?? 0;
+          final subtotal = details.fold<num>(0, (sum, item) {
+            final qty = num.tryParse(item['qty']?.toString() ?? '1') ?? 1;
+            final harga = num.tryParse(
+                  item['harga_satuan']?.toString() ??
+                      (item['produk'] as Map?)?['harga']?.toString() ??
+                      '0',
+                ) ??
+                0;
+            return sum + (qty * harga);
+          });
+
+          return pw.Column(
+            crossAxisAlignment: pw.CrossAxisAlignment.start,
+            children: [
+              pw.Center(
+                child: pw.Text('RERE PETSHOP',
+                    style: pw.TextStyle(
+                        fontSize: 11, fontWeight: pw.FontWeight.bold)),
+              ),
+              pw.Center(
+                child: pw.Text('INVOICE PESANAN',
+                    style: const pw.TextStyle(fontSize: 8)),
+              ),
+              pw.Divider(),
+              _pdfRow('No. Invoice', kode),
+              _pdfRow('Tanggal', tanggal),
+              _pdfRow('Status', status.toUpperCase()),
+              _pdfRow(
+                'Bayar',
+                pembayaran?['metode_bayar']?.toString().toUpperCase() ??
+                    'MIDTRANS',
+              ),
+              pw.Divider(),
+              ...details.map((item) {
+                final produk = item['produk'] as Map? ?? const {};
+                final nama = produk['nama_produk']?.toString() ?? 'Produk';
+                final qty = int.tryParse(item['qty']?.toString() ?? '1') ?? 1;
+                final harga = num.tryParse(
+                      item['harga_satuan']?.toString() ??
+                          produk['harga']?.toString() ??
+                          '0',
+                    ) ??
+                    0;
+                return _pdfRow('$nama x$qty', _rupiah(harga * qty));
+              }),
+              pw.Divider(),
+              _pdfRow('Subtotal', _rupiah(subtotal)),
+              _pdfRow('Ongkir', _rupiah(ongkir)),
+              _pdfRow('TOTAL', _rupiah(total > 0 ? total : subtotal + ongkir),
+                  bold: true),
+            ],
+          );
+        },
+      ),
+    );
+    await Printing.layoutPdf(onLayout: (_) async => doc.save());
+  }
+
+  pw.Widget _pdfRow(String label, String value, {bool bold = false}) {
+    final style = pw.TextStyle(
+      fontSize: 8,
+      fontWeight: bold ? pw.FontWeight.bold : pw.FontWeight.normal,
+    );
+    return pw.Padding(
+      padding: const pw.EdgeInsets.symmetric(vertical: 1.5),
+      child: pw.Row(
+        mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+        children: [
+          pw.Expanded(child: pw.Text(label, style: style)),
+          pw.SizedBox(width: 6),
+          pw.Text(value, style: style),
+        ],
+      ),
     );
   }
 
