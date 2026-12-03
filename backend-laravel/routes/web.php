@@ -131,6 +131,7 @@ Route::prefix('admin')->name('admin.')->group(function () {
 
         // Modul 1: Pesanan Toko
         Route::get('/pesanan/export', [PesananController::class, 'export'])->name('pesanan.export');
+        Route::get('/pesanan/{pesanan}/cetak', [PesananController::class, 'cetak'])->name('pesanan.cetak');
         Route::patch('/pesanan/{pesanan}/status', [PesananController::class, 'updateStatus'])->name('pesanan.status');
         Route::patch('/pesanan/{pesanan}/pengiriman', [PesananController::class, 'updatePengiriman'])->name('pesanan.pengiriman');
         Route::resource('/pesanan', PesananController::class)->names('pesanan')->only(['index', 'show']);
@@ -142,6 +143,7 @@ Route::prefix('admin')->name('admin.')->group(function () {
         // Modul 3: Pengiriman Ekspedisi & Resi
         Route::get('/pengiriman', [PengirimanController::class, 'index'])->name('pengiriman.index');
         Route::get('/pengiriman/export', [PengirimanController::class, 'export'])->name('pengiriman.export');
+        Route::get('/pengiriman/{pengiriman}/cetak', [PengirimanController::class, 'cetak'])->name('pengiriman.cetak');
         Route::patch('/pengiriman/{pengiriman}', [PengirimanController::class, 'update'])->name('pengiriman.update');
 
         // Modul 4: Grooming Terpisah (Layanan & Pesanan/Booking)
@@ -153,6 +155,7 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::patch('/grooming/service/{service}/toggle', [GroomingController::class, 'toggleServiceStatus'])->name('grooming.service.toggle');
         Route::delete('/grooming/service/{service}', [GroomingController::class, 'destroyService'])->name('grooming.service.destroy');
         Route::patch('/grooming/booking/{booking}/status', [GroomingController::class, 'updateBookingStatus'])->name('grooming.booking.status');
+        Route::get('/grooming/booking/{booking}/cetak', [GroomingController::class, 'cetakBooking'])->name('grooming.booking.cetak');
 
         // Modul Pelanggan
         Route::get('/pelanggan/export', [PelangganController::class, 'export'])->name('pelanggan.export');

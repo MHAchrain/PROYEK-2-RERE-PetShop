@@ -92,4 +92,29 @@ class PengirimanController extends Controller
 
         return response()->download($filePath, $fileName)->deleteFileAfterSend(true);
     }
+
+    public function cetak(\App\Models\Pengiriman $pengiriman)
+    {
+        $pengiriman->load(['pesanan.pelanggan']);
+        $p = $pengiriman->pesanan;
+        $meta = [
+            'NO. RESI'  => $pengiriman->resi ?? '-',
+            'KURIR'     => strtoupper($pengiriman->kurir ?? '-'),
+            'NO. ORDER' => $p->kode_pesanan ?? ('#' . ($p->id_pesanan ?? '-')),
+            'PENGIRIM'  => 'ReRe Petshop (Tangerang)',
+            'PENERIMA'  => $p->pelanggan->nama ?? '-',
+            'NO. HP'    => $p->pelanggan->no_hp ?? '-',
+            'ALAMAT'    => $p->alamat_pengiriman ?: ($p->pelanggan->alamat ?? '-'),
+            'TGL KIRIM' => (string) ($pengiriman->tanggal_kirim ?? '-'),
+        ];
+        $totals = [
+            'Ongkir' => 'Rp ' . number_format($pengiriman->biaya_ongkir ?? 0, 0, ',', '.'),
+        ];
+        return view('admin.cetak_struk', [
+            'subtitle' => 'RESI PENGIRIMAN EKSPEDISI',
+            'meta'     => $meta,
+            'items'    => [],
+            'totals'   => $totals,
+        ]);
+    }
 }

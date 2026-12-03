@@ -68,6 +68,7 @@
                         <th class="py-3 px-6">Nomor Resi</th>
                         <th class="py-3 px-6">Status Pengiriman</th>
                         <th class="py-3 px-6 text-right w-28">Aksi</th>
+                        <th class="py-3 px-4 text-center w-24">Cetak</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100">
@@ -115,6 +116,12 @@
                                 <button onclick="openModalEdit('{{ $p->id_pengiriman }}', '{{ $p->kurir }}', '{{ $p->resi }}', '{{ $p->status_kirim }}')" class="px-3 py-1.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 font-bold transition inline-block">
                                     Edit Resi
                                 </button>
+                            </td>
+                            <td class="py-3.5 px-4 text-center">
+                                <a href="{{ route('admin.pengiriman.cetak', $p->id_pengiriman) }}" target="_blank" class="px-3 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold transition inline-flex items-center gap-1.5">
+                                    <i class="fa-solid fa-print text-[11px] text-brand-600"></i>
+                                    <span>Cetak</span>
+                                </a>
                             </td>
                         </tr>
                     @empty

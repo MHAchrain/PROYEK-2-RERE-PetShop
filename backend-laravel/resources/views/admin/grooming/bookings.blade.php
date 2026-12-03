@@ -43,6 +43,7 @@
                         <th class="py-3 px-6">Jadwal Kedatangan</th>
                         <th class="py-3 px-6">Status Booking</th>
                         <th class="py-3 px-6 text-right">Ubah Status</th>
+                        <th class="py-3 px-4 text-center w-24">Cetak</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100">
@@ -113,6 +114,12 @@
                                         <i class="fa-solid fa-eye text-[10px]"></i> Detail
                                     </button>
                                 </div>
+                            </td>
+                            <td class="py-3.5 px-4 text-center">
+                                <a href="{{ route('admin.grooming.booking.cetak', $b->id) }}" target="_blank" class="px-3 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold transition inline-flex items-center gap-1.5">
+                                    <i class="fa-solid fa-print text-[11px] text-brand-600"></i>
+                                    <span>Cetak</span>
+                                </a>
                             </td>
                         </tr>
                     @empty

@@ -157,4 +157,44 @@ class GroomingController extends Controller
 
         return response()->download($filePath, $fileName)->deleteFileAfterSend(true);
     }
+
+    public function cetakBooking(\App\Models\GroomingBooking $booking)
+    {
+        $booking->load(['pelanggan', 'service']);
+        $statusBayar = $booking->status_pembayaran ?? ($booking->status ?? 'pending');
+        $metodeBayar = $booking->metode_bayar
+            ?? $booking->payment_type
+            ?? $booking->payment_method
+            ?? $booking->metode_pembayaran
+            ?? 'Midtrans';
+        $tanggal = $booking->date ? \Carbon\Carbon::parse($booking->date)->format('d/m/Y') : '-';
+        $meta = [
+            'Kode'         => $booking->kode_booking ?? ('GRM-' . $booking->id),
+            'Tanggal'      => $tanggal,
+            'Jam'          => (string) ($booking->time ?? '-'),
+            'Pelanggan'    => $booking->pelanggan->nama ?? '-',
+            'Anabul'       => ($booking->pet_name ?? '-') . ' (' . ($booking->pet_type ?? '-') . ')',
+            'Status Bayar' => strtoupper($statusBayar),
+            'Metode Bayar' => strtoupper(str_replace('_', ' ', $metodeBayar)),
+        ];
+        $harga = (int) ($booking->price ?? ($booking->service->price ?? ($booking->service->harga ?? 0)));
+        $items = [
+            [
+                'name'     => $booking->service->name ?? ($booking->service->nama_layanan ?? 'Layanan Grooming'),
+                'qty'      => 1,
+                'price'    => $harga,
+                'subtotal' => $harga,
+            ],
+        ];
+        $totals = [
+            'Subtotal' => 'Rp ' . number_format($harga, 0, ',', '.'),
+            'TOTAL'    => 'Rp ' . number_format($harga, 0, ',', '.'),
+        ];
+        return view('admin.cetak_struk', [
+            'subtitle' => 'STRUK BOOKING GROOMING',
+            'meta'     => $meta,
+            'items'    => $items,
+            'totals'   => $totals,
+        ]);
+    }
 }
