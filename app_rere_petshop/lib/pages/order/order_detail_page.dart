@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:app_rere_petshop/constants/app_colors.dart';
+import 'package:app_rere_petshop/pages/invoice/invoice_page.dart';
 import 'package:app_rere_petshop/pages/order/widgets/order_address_section.dart';
 import 'package:app_rere_petshop/pages/order/widgets/order_payment_summary.dart';
 import 'package:app_rere_petshop/pages/order/widgets/order_product_section.dart';
@@ -90,7 +91,19 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
       appBar: AppBar(
         title: const Text('Detail Pesanan'),
         backgroundColor: AppColors.white,
-        actions: [IconButton(onPressed: _load, icon: const Icon(Icons.refresh))],
+        actions: [
+          if (_order != null)
+            IconButton(
+              tooltip: 'Lihat Invoice',
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => InvoicePage.order(_order!),
+                ),
+              ),
+              icon: const Icon(Icons.receipt_long_outlined),
+            ),
+          IconButton(onPressed: _load, icon: const Icon(Icons.refresh)),
+        ],
       ),
       body: _body(order, payment, details, status),
       bottomNavigationBar: _buildBottomBar(order, status),
