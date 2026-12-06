@@ -312,7 +312,12 @@
         const kurir = document.getElementById('dashModalKurir').value;
         const resiInput = document.getElementById('dashModalResi');
         if (kurir === 'Internal') {
-            resiInput.value = activeDashKodePesanan;
+            const d = new Date();
+            const yy = String(d.getFullYear()).slice(-2);
+            const mm = String(d.getMonth() + 1).padStart(2, '0');
+            const dd = String(d.getDate()).padStart(2, '0');
+            const idPart = (activeDashKodePesanan || '').replace(/^ORD-/i, '');
+            resiInput.value = `RERE-INT-${yy}${mm}${dd}-${idPart}`;
             resiInput.readOnly = true;
             resiInput.classList.add('bg-slate-100', 'text-slate-500', 'cursor-not-allowed');
             resiInput.classList.remove('bg-white');

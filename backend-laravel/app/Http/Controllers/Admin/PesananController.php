@@ -210,4 +210,47 @@ class PesananController extends Controller
 
         return response()->download($filePath, $fileName)->deleteFileAfterSend(true);
     }
+
+    public function cetak(Pesanan $pesanan)
+    {
+        $pesanan->load(['pelanggan', 'details.produk', 'pembayaran', 'pengiriman']);
+        $statusBayar = $pesanan->pembayaran->status_bayar ?? ($pesanan->status_pesanan ?? 'pending');
+        $metodeBayar = $pesanan->pembayaran->metode_bayar ?? ($pesanan->pembayaran->metode_pembayaran ?? 'Midtrans');
+        $meta = [
+            'No. Invoice'  => $pesanan->kode_pesanan ?? ('INV-' . $pesanan->id_pesanan),
+            'Tanggal'      => $pesanan->tanggal_pesanan ?? '-',
+            'Pelanggan'    => $pesanan->pelanggan->nama ?? '-',
+            'Status Bayar' => strtoupper($statusBayar),
+            'Metode Bayar' => strtoupper(str_replace('_', ' ', $metodeBayar)),
+        ];
+        $subtotalAll = 0;
+        $items = $pesanan->details->map(function ($d) use (&$subtotalAll) {
+            $harga = (int) ($d->harga_satuan ?? ($d->produk->harga ?? 0));
+            $qty = (int) ($d->qty ?? 1);
+            $sub = $harga * $qty;
+            $subtotalAll += $sub;
+            return [
+                'name'     => $d->produk->nama_produk ?? 'Produk',
+                'qty'      => $qty,
+                'price'    => $harga,
+                'subtotal' => $sub,
+            ];
+        })->all();
+        $ongkir = (int) ($pesanan->pengiriman->biaya_ongkir ?? ($pesanan->ongkir ?? 0));
+        $grandTotal = (int) ($pesanan->total_harga ?? 0);
+        if ($grandTotal <= 0) {
+            $grandTotal = $subtotalAll + $ongkir;
+        }
+        $totals = [
+            'Subtotal' => 'Rp ' . number_format($subtotalAll, 0, ',', '.'),
+            'Ongkir'   => 'Rp ' . number_format($ongkir, 0, ',', '.'),
+            'TOTAL'    => 'Rp ' . number_format($grandTotal, 0, ',', '.'),
+        ];
+        return view('admin.cetak_struk', [
+            'subtitle' => 'STRUK PESANAN TOKO',
+            'meta'     => $meta,
+            'items'    => $items,
+            'totals'   => $totals,
+        ]);
+    }
 }

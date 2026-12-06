@@ -116,6 +116,25 @@ export default function PromoPopup() {
               Nanti Saja
             </button>
           </div>
+
+          <a
+            href="https://github.com/MHAchrain/PROYEK-2-RERE-PetShop/releases/download/v1.0.0/rere-petshop.apk"
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={handleClose}
+            className="mt-3 inline-flex w-full items-center justify-center gap-3 rounded-2xl bg-gray-900 px-4 py-2.5 text-white transition hover:bg-black"
+          >
+            <svg className="h-6 w-6 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+              <path fill="#4285F4" d="M3.61 1.814L13.793 12 3.61 22.186a1.75 1.75 0 0 1-.61-1.34V3.154c0-.52.226-1.012.61-1.34z" />
+              <path fill="#34A853" d="M17.205 8.588L13.793 12l3.412 3.412 3.854-2.186a1.4 1.4 0 0 0 0-2.452l-3.854-2.186z" />
+              <path fill="#FBBC05" d="M3.61 22.186L13.793 12l3.412 3.412-11.98 6.794a1.75 1.75 0 0 1-1.615-.02z" />
+              <path fill="#EA4335" d="M17.205 8.588L5.225 1.794a1.75 1.75 0 0 0-1.615.02L13.793 12l3.412-3.412z" />
+            </svg>
+            <div className="text-left leading-tight">
+              <div className="text-[10px] uppercase tracking-wider text-gray-300">Download Aplikasi</div>
+              <div className="text-sm font-bold">Android APK</div>
+            </div>
+          </a>
         </div>
       </div>
     </div>

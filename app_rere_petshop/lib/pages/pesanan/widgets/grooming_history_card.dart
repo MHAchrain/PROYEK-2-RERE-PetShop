@@ -1,5 +1,6 @@
 import 'package:app_rere_petshop/constants/app_colors.dart';
 import 'package:app_rere_petshop/pages/groombook/widgets/grooming_booking_formatters.dart';
+import 'package:app_rere_petshop/pages/invoice/invoice_page.dart';
 import 'package:flutter/material.dart';
 
 class GroomingHistoryCard extends StatelessWidget {
@@ -73,20 +74,40 @@ class GroomingHistoryCard extends StatelessWidget {
           ]),
         ),
         const SizedBox(height: 10),
-        SizedBox(
-          width: double.infinity,
-          child: ElevatedButton(
-            onPressed: onDetails,
-            style: ElevatedButton.styleFrom(
-              minimumSize: const Size(0, 42),
-              backgroundColor: AppColors.primary,
-              foregroundColor: AppColors.white,
-              shape: const StadiumBorder(),
-              textStyle: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600),
+        Row(children: [
+          Expanded(
+            child: OutlinedButton.icon(
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => InvoicePage.grooming(booking),
+                ),
+              ),
+              icon: const Icon(Icons.receipt_long_outlined, size: 15),
+              label: const Text('Invoice'),
+              style: OutlinedButton.styleFrom(
+                minimumSize: const Size(0, 42),
+                foregroundColor: AppColors.primary,
+                side: const BorderSide(color: AppColors.primary),
+                shape: const StadiumBorder(),
+                textStyle: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600),
+              ),
             ),
-            child: const Text('Detail Booking'),
           ),
-        ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: ElevatedButton(
+              onPressed: onDetails,
+              style: ElevatedButton.styleFrom(
+                minimumSize: const Size(0, 42),
+                backgroundColor: AppColors.primary,
+                foregroundColor: AppColors.white,
+                shape: const StadiumBorder(),
+                textStyle: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600),
+              ),
+              child: const Text('Detail Booking'),
+            ),
+          ),
+        ]),
       ]),
     );
   }

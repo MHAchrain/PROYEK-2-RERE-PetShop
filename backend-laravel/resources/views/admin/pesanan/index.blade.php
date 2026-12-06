@@ -51,6 +51,7 @@
                         <th class="py-3 px-6">Pembayaran</th>
                         <th class="py-3 px-6">Status Pesanan</th>
                         <th class="py-3 px-6 text-right w-36">Aksi Cepat</th>
+                        <th class="py-3 px-4 text-center w-24">Cetak</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100">
@@ -147,6 +148,12 @@
                                     <i class="fa-solid fa-eye text-[11px]"></i>
                                     <span>Detail</span>
                                 </button>
+                            </td>
+                            <td class="py-3.5 px-4 text-center">
+                                <a href="{{ route('admin.pesanan.cetak', $p->id_pesanan) }}" target="_blank" class="px-3 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold transition inline-flex items-center gap-1.5">
+                                    <i class="fa-solid fa-print text-[11px] text-brand-600"></i>
+                                    <span>Cetak</span>
+                                </a>
                             </td>
                         </tr>
                     @empty
