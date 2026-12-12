@@ -153,6 +153,16 @@ class ApiService {
     }
   }
 
+  Future<void> syncOrderPayment(int orderId) async {
+    try {
+      await _dio.patch(
+        '/pembayaran/$orderId/sync',
+        data: {},
+        options: await _authOptions(),
+      );
+    } catch (_) {}
+  }
+
   Future<void> confirmOrderReceived(int orderId) async {
     try {
       await _dio.post('/pesanan/$orderId/selesai', options: await _authOptions());

@@ -43,6 +43,9 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
   Future<void> _load({bool showLoading = true}) async {
     if (showLoading && mounted) setState(() => _loading = true);
     try {
+      if (_order == null || _isPending) {
+        await _api.syncOrderPayment(widget.orderId);
+      }
       final result = await _api.getOrder(widget.orderId);
       if (mounted) setState(() { _order = result; _error = null; });
     } catch (error) {
