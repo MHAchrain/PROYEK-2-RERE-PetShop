@@ -171,6 +171,23 @@ class ApiService {
     }
   }
 
+  Future<void> cancelOrder(int orderId) async {
+    try {
+      await _dio.post('/pesanan/$orderId/batal', options: await _authOptions());
+    } on DioException catch (e) {
+      throw _handleError(e);
+    }
+  }
+
+  Future<void> cancelGroomingBooking(int bookingId) async {
+    try {
+      await _dio.post('/grooming/bookings/$bookingId/cancel',
+          options: await _authOptions());
+    } on DioException catch (e) {
+      throw _handleError(e);
+    }
+  }
+
   // ─── PRODUCTS ─────────────────────────────────────────────
 
   Future<List<Product>> getProducts({int? categoryId, int page = 1}) async {

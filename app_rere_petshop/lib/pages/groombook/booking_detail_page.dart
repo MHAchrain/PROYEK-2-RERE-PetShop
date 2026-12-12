@@ -58,6 +58,71 @@ class _GroomingBookingDetailPageState extends State<GroomingBookingDetailPage> {
     }
   }
 
+  Future<void> _confirmAndPay() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Konfirmasi Pembayaran'),
+        content: const Text(
+          'Booking grooming yang sudah dibayar tidak dapat dibatalkan. Lanjutkan ke pembayaran?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Batal'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Lanjutkan'),
+          ),
+        ],
+      ),
+    );
+    if (ok == true) await _payAgain();
+  }
+
+  Future<void> _confirmCancelBooking() async {
+    final bookingId = int.tryParse('${widget.booking['id'] ?? ''}') ?? 0;
+    if (bookingId <= 0) return;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Batalkan Booking'),
+        content: const Text('Yakin ingin membatalkan booking grooming ini?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Tidak'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Ya, Batalkan'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    setState(() => _loadingPayment = true);
+    try {
+      await ApiService().cancelGroomingBooking(bookingId);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Booking grooming berhasil dibatalkan')),
+        );
+        Navigator.pop(context, true);
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(e.toString())),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _loadingPayment = false);
+    }
+  }
+
   Future<void> _payAgain() async {
     if (_bookingId <= 0) return;
     setState(() => _loadingPayment = true);
@@ -138,7 +203,8 @@ class _GroomingBookingDetailPageState extends State<GroomingBookingDetailPage> {
         bottomNavigationBar: BookingDetailBottomBar(
           status: _status,
           loading: _loadingPayment,
-          onPay: _payAgain,
+          onPay: _confirmAndPay,
+          onCancel: _confirmCancelBooking,
           onBack: () => Navigator.pop(context),
         ),
       );
