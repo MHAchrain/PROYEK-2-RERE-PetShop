@@ -319,6 +319,35 @@ class PembayaranController extends Controller
             ], 404);
         }
 
+        // Jika client tidak mengirim transaction_status (misal polling dari mobile setelah bayar VA/QRIS),
+        // cek langsung ke Midtrans Status API menggunakan ref_gateway (order_id Midtrans).
+        if (empty($validated['transaction_status']) && !empty($pembayaran->ref_gateway)) {
+            $serverKey = (string) config('services.midtrans.server_key', '');
+            $isProd = (bool) config('services.midtrans.is_production', false);
+            if ($serverKey !== '') {
+                $baseUrl = $isProd
+                    ? 'https://api.midtrans.com/v2'
+                    : 'https://api.sandbox.midtrans.com/v2';
+                try {
+                    $res = \Illuminate\Support\Facades\Http::withBasicAuth($serverKey, '')
+                        ->timeout(10)
+                        ->get("{$baseUrl}/{$pembayaran->ref_gateway}/status");
+                    if ($res->successful()) {
+                        $mData = $res->json();
+                        if (!empty($mData['transaction_status'])) {
+                            $validated['transaction_status'] = $mData['transaction_status'];
+                            $validated['payment_type'] = $mData['payment_type'] ?? null;
+                            $validated['fraud_status'] = $mData['fraud_status'] ?? null;
+                            $validated['store'] = $mData['store'] ?? null;
+                            $validated['va_numbers'] = $mData['va_numbers'] ?? null;
+                        }
+                    }
+                } catch (\Throwable $e) {
+                    \Illuminate\Support\Facades\Log::warning('Midtrans status check failed: ' . $e->getMessage());
+                }
+            }
+        }
+
         $resolvedMethod = $this->resolveMidtransMethodFromData(
             $validated['payment_type'] ?? null,
             $validated['va_numbers'] ?? null,
