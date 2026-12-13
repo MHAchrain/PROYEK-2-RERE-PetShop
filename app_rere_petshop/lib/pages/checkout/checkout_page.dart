@@ -58,13 +58,33 @@ class _CheckoutPageState extends State<CheckoutPage> {
       _message('Isi alamat dan nomor telepon untuk melanjutkan.');
       return;
     }
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Konfirmasi Pembayaran'),
+        content: const Text(
+          'Pesanan yang sudah dibayar tidak dapat dibatalkan. Lanjutkan ke pembayaran?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Batal'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Lanjut Bayar'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
     setState(() => _submitting = true);
     try {
       final orderId = _createdOrderId ?? await _createOrder();
       _createdOrderId = orderId;
       final payment = await _api.createPayment(orderId);
       if (!mounted) return;
-      await Navigator.push<void>(
+      final syncPayload = await Navigator.push<Map<String, dynamic>>(
         context,
         MaterialPageRoute(
           builder: (_) => SnapPaymentPage(
@@ -75,15 +95,24 @@ class _CheckoutPageState extends State<CheckoutPage> {
         ),
       );
       if (!mounted) return;
-      await NotificationService.instance.addNotification(
-        title: 'Pembayaran Telah Diproses! ✨',
-        description:
-            'Pembayaran pesanan #ORD-$orderId telah diproses. Cek detail pesanan kamu.',
-        category: 'Pembayaran • #ORD-$orderId',
-        type: 'pembayaran',
-        actionText: 'Lihat Pesanan',
-        orderId: orderId,
-      );
+      try {
+        await _api.syncOrderPayment(orderId, payload: syncPayload);
+      } catch (_) {}
+      if (!mounted) return;
+      final txStatus = syncPayload?['transaction_status'];
+      if (txStatus == 'settlement' ||
+          txStatus == 'capture' ||
+          txStatus == 'success') {
+        await NotificationService.instance.addNotification(
+          title: 'Pembayaran Berhasil! ✨',
+          description:
+              'Pembayaran pesanan #ORD-$orderId telah berhasil diverifikasi.',
+          category: 'Pembayaran • #ORD-$orderId',
+          type: 'pembayaran',
+          actionText: 'Lihat Pesanan',
+          orderId: orderId,
+        );
+      }
       if (!mounted) return;
       await Navigator.pushReplacement<void, void>(
         context,

@@ -153,11 +153,14 @@ class ApiService {
     }
   }
 
-  Future<void> syncOrderPayment(int orderId) async {
+  Future<void> syncOrderPayment(
+    int orderId, {
+    Map<String, dynamic>? payload,
+  }) async {
     try {
       await _dio.patch(
         '/pembayaran/$orderId/sync',
-        data: {},
+        data: payload ?? {},
         options: await _authOptions(),
       );
     } catch (_) {}

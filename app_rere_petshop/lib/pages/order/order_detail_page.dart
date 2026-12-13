@@ -123,13 +123,19 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
     try {
       final payment = await _api.createPayment(widget.orderId);
       if (!mounted) return;
-      await Navigator.push<void>(context, MaterialPageRoute(
-        builder: (_) => SnapPaymentPage(
-          url: payment['url']!,
-          snapToken: payment['token'],
-          orderId: widget.orderId,
+      final syncPayload = await Navigator.push<Map<String, dynamic>>(
+        context,
+        MaterialPageRoute(
+          builder: (_) => SnapPaymentPage(
+            url: payment['url']!,
+            snapToken: payment['token'],
+            orderId: widget.orderId,
+          ),
         ),
-      ));
+      );
+      if (syncPayload != null) {
+        await _api.syncOrderPayment(widget.orderId, payload: syncPayload);
+      }
       await _load();
     } catch (error) {
       if (mounted) {

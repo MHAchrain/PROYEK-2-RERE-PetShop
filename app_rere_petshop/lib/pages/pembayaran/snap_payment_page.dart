@@ -1,4 +1,7 @@
+import 'dart:convert';
+
 import 'package:app_rere_petshop/constants/app_colors.dart';
+import 'package:app_rere_petshop/constants/app_constants.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -26,6 +29,59 @@ class _SnapPaymentPageState extends State<SnapPaymentPage> {
   late final bool _isMobileWebview;
   int _progress = 0;
   String? _loadError;
+  bool _returnedFromPayment = false;
+
+  Map<String, String>? _extractPaymentReturn(String url) {
+    final uri = Uri.tryParse(url);
+    if (uri == null) return null;
+    final lower = url.toLowerCase();
+    final txStatus = uri.queryParameters['transaction_status']?.toLowerCase();
+    final statusCode = uri.queryParameters['status_code'];
+    final paymentType = uri.queryParameters['payment_type'];
+    final fraudStatus = uri.queryParameters['fraud_status'];
+
+    const knownStatuses = {
+      'settlement',
+      'capture',
+      'success',
+      'pending',
+      'deny',
+      'cancel',
+      'expire',
+    };
+
+    String? resolvedStatus;
+    if (txStatus != null && knownStatuses.contains(txStatus)) {
+      resolvedStatus = txStatus;
+    } else if (statusCode == '200') {
+      resolvedStatus = 'settlement';
+    } else if (statusCode == '201') {
+      resolvedStatus = 'pending';
+    } else if (lower.contains('example.com')) {
+      resolvedStatus = 'settlement';
+    }
+
+    if (resolvedStatus == null) return null;
+
+    return <String, String>{
+      'transaction_status': resolvedStatus,
+      if (paymentType != null && paymentType.isNotEmpty)
+        'payment_type': paymentType,
+      if (fraudStatus != null && fraudStatus.isNotEmpty)
+        'fraud_status': fraudStatus,
+    };
+  }
+
+  bool _handleReturnUrl(String url) {
+    if (_returnedFromPayment) return true;
+    final payload = _extractPaymentReturn(url);
+    if (payload == null) return false;
+    _returnedFromPayment = true;
+    if (mounted) {
+      Navigator.pop(context, payload);
+    }
+    return true;
+  }
 
   @override
   void initState() {
@@ -42,11 +98,21 @@ class _SnapPaymentPageState extends State<SnapPaymentPage> {
     }
 
     if (_isMobileWebview) {
+      final token = widget.snapToken;
       _controller = WebViewController()
         ..setJavaScriptMode(JavaScriptMode.unrestricted)
+        ..addJavaScriptChannel(
+          'MidtransChannel',
+          onMessageReceived: (message) {
+            _handleSnapJsMessage(message.message);
+          },
+        )
         ..setNavigationDelegate(NavigationDelegate(
           onProgress: (progress) {
             if (mounted) setState(() => _progress = progress);
+          },
+          onPageStarted: (url) {
+            _handleReturnUrl(url);
           },
           onWebResourceError: (error) {
             if (error.isForMainFrame == true && mounted) {
@@ -57,12 +123,7 @@ class _SnapPaymentPageState extends State<SnapPaymentPage> {
           onNavigationRequest: (request) async {
             final uri = Uri.tryParse(request.url);
             if (uri == null) return NavigationDecision.prevent;
-            final lower = request.url.toLowerCase();
-            if (lower.contains('transaction_status=settlement') ||
-                lower.contains('transaction_status=capture') ||
-                lower.contains('status_code=200') ||
-                lower.contains('example.com')) {
-              if (mounted) Navigator.pop(context, true);
+            if (_handleReturnUrl(request.url)) {
               return NavigationDecision.prevent;
             }
             if (uri.scheme == 'http' || uri.scheme == 'https') {
@@ -71,9 +132,115 @@ class _SnapPaymentPageState extends State<SnapPaymentPage> {
             await launchUrl(uri, mode: LaunchMode.externalApplication);
             return NavigationDecision.prevent;
           },
-        ))
-        ..loadRequest(Uri.parse(widget.url));
+        ));
+
+      if (token != null && token.isNotEmpty) {
+        _controller!.loadHtmlString(
+          _buildSnapHtml(token),
+          baseUrl: AppConstants.baseDomain,
+        );
+      } else {
+        _controller!.loadRequest(Uri.parse(widget.url));
+      }
     }
+  }
+
+  String _buildSnapHtml(String snapToken) {
+    final safeToken = jsonEncode(snapToken);
+    final safeClientKey = AppConstants.midtransClientKey;
+    final safeFallbackUrl = jsonEncode(widget.url);
+    return '''
+<!DOCTYPE html>
+<html>
+<head>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <style>
+    body { margin: 0; font-family: sans-serif; background: #fff; display: flex; align-items: center; justify-content: center; min-height: 100vh; color: #555; }
+    .msg { text-align: center; padding: 24px; font-size: 14px; }
+  </style>
+  <script src="https://app.sandbox.midtrans.com/snap/snap.js" data-client-key="$safeClientKey"></script>
+</head>
+<body>
+  <div class="msg" id="status-msg">Memuat pembayaran Midtrans...</div>
+  <script>
+    (function() {
+      var token = $safeToken;
+      var fallbackUrl = $safeFallbackUrl;
+      function send(event, result) {
+        try {
+          MidtransChannel.postMessage(JSON.stringify({ event: event, result: result || {} }));
+        } catch (e) {}
+      }
+      function startSnap() {
+        if (window.snap && typeof window.snap.pay === 'function') {
+          document.getElementById('status-msg').style.display = 'none';
+          window.snap.pay(token, {
+            onSuccess: function(result) { send('success', result); },
+            onPending: function(result) { send('pending', result); },
+            onError: function(result) { send('error', result); },
+            onClose: function() { send('close', {}); }
+          });
+        } else if (fallbackUrl) {
+          window.location.href = fallbackUrl;
+        }
+      }
+      if (document.readyState === 'complete') {
+        startSnap();
+      } else {
+        window.addEventListener('load', startSnap);
+      }
+    })();
+  </script>
+</body>
+</html>
+''';
+  }
+
+  void _handleSnapJsMessage(String raw) {
+    if (_returnedFromPayment) return;
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is! Map) return;
+      final event = decoded['event']?.toString();
+      final result = decoded['result'] is Map
+          ? Map<String, dynamic>.from(decoded['result'] as Map)
+          : <String, dynamic>{};
+
+      if (event == 'error') {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Pembayaran gagal atau dibatalkan.')),
+          );
+        }
+        return;
+      }
+
+      if (event == 'close') {
+        _returnedFromPayment = true;
+        if (mounted) Navigator.pop(context, null);
+        return;
+      }
+
+      if (event == 'success' || event == 'pending') {
+        final payload = <String, dynamic>{
+          'transaction_status': result['transaction_status'] ??
+              (event == 'success' ? 'settlement' : 'pending'),
+          if (result['payment_type'] != null)
+            'payment_type': result['payment_type'],
+          if (result['fraud_status'] != null)
+            'fraud_status': result['fraud_status'],
+          if (result['store'] != null) 'store': result['store'],
+          if (result['va_numbers'] != null)
+            'va_numbers': result['va_numbers']
+          else if (result['permata_va_number'] != null)
+            'va_numbers': [
+              {'bank': 'permata'}
+            ],
+        };
+        _returnedFromPayment = true;
+        if (mounted) Navigator.pop(context, payload);
+      }
+    } catch (_) {}
   }
 
   void _triggerWebSnap() {
@@ -82,13 +249,15 @@ class _SnapPaymentPageState extends State<SnapPaymentPage> {
       platform_snap.openSnapWeb(
         snapToken: token,
         onSuccess: (result) {
-          if (mounted) {
-            Navigator.pop(context, true);
+          if (mounted && !_returnedFromPayment) {
+            _returnedFromPayment = true;
+            Navigator.pop(context, const {'transaction_status': 'settlement'});
           }
         },
         onPending: (result) {
-          if (mounted) {
-            Navigator.pop(context, true);
+          if (mounted && !_returnedFromPayment) {
+            _returnedFromPayment = true;
+            Navigator.pop(context, const {'transaction_status': 'pending'});
           }
         },
         onError: (result) {
@@ -99,8 +268,9 @@ class _SnapPaymentPageState extends State<SnapPaymentPage> {
           }
         },
         onClose: () {
-          if (mounted) {
-            Navigator.pop(context, false);
+          if (mounted && !_returnedFromPayment) {
+            _returnedFromPayment = true;
+            Navigator.pop(context, null);
           }
         },
       );
