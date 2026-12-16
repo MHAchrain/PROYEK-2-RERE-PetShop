@@ -106,7 +106,14 @@ class PesananController extends Controller
             && in_array(strtolower($pembayaranExisting->status_bayar ?? ''), ['paid', 'dibayar']);
 
         if (! $isQrisPaid && $request->filled('status_bayar')) {
-            $statusBayar = $request->status_bayar;
+            $statusBayar = strtolower(trim($request->status_bayar));
+            if (in_array($statusBayar, ['cancel', 'cancelled', 'failed', 'gagal'], true)) {
+                $statusBayar = 'failed';
+                // Jika pembayaran FAILED / CANCEL, otomatis status pesanan menjadi BATAL!
+                $statusPesanan = 'batal';
+            } elseif ($statusBayar === 'dibayar') {
+                $statusBayar = 'paid';
+            }
             $pembayaran = Pembayaran::firstOrNew(['id_pesanan' => $pesanan->id_pesanan]);
             $pembayaran->status_bayar = $statusBayar;
             if ($statusBayar === 'paid') {
@@ -115,9 +122,6 @@ class PesananController extends Controller
                 }
                 // Jika paid diupdate manual lewat admin, beri label metode MANUAL
                 $pembayaran->metode_bayar = 'MANUAL';
-            } elseif (in_array(strtolower($statusBayar), ['cancel', 'cancelled', 'failed', 'gagal'])) {
-                // Jika pembayaran FAILED / CANCEL, otomatis status pesanan menjadi BATAL!
-                $statusPesanan = 'batal';
             }
             if (empty($pembayaran->jumlah_bayar)) {
                 $pembayaran->jumlah_bayar = $pesanan->total;
