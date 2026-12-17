@@ -74,30 +74,47 @@ class PesananController extends Controller
     private function syncMidtransStatus(Pesanan $pesanan): void
     {
         $pembayaran = $pesanan->pembayaran;
-        if (!$pembayaran || $pembayaran->status_bayar !== 'pending' || empty($pembayaran->ref_gateway)) {
+        if (!$pembayaran || empty($pembayaran->ref_gateway)) {
+            return;
+        }
+
+        $isGenericMethod = empty($pembayaran->metode_bayar)
+            || str_contains(strtolower($pembayaran->metode_bayar), 'menunggu')
+            || strtoupper(trim($pembayaran->metode_bayar)) === 'MIDTRANS';
+
+        if ($pembayaran->status_bayar !== 'pending' && !($pembayaran->status_bayar === 'paid' && $isGenericMethod)) {
             return;
         }
 
         try {
             \Midtrans\Config::$serverKey = config('midtrans.server_key');
-            \Midtrans\Config::$isProduction = (bool) config('midtrans.is_production', false);
+            \Midtrans\Config::$isProduction = (bool) config('midtrans.isproduction', false);
 
             $status = (object) \Midtrans\Transaction::status($pembayaran->ref_gateway);
             $txStatus = $status->transaction_status ?? null;
             $fraudStatus = $status->fraud_status ?? null;
 
-            $isPaid = $txStatus === 'settlement' ||
-                ($txStatus === 'capture' && $fraudStatus !== 'challenge' && $fraudStatus !== 'deny');
+            $isPaid = $pembayaran->status_bayar === 'paid'
+                || $txStatus === 'settlement'
+                || ($txStatus === 'capture' && $fraudStatus !== 'challenge' && $fraudStatus !== 'deny');
 
             if ($isPaid) {
                 $paymentType = $status->payment_type ?? null;
                 $vaBank = $status->va_numbers[0]->bank ?? null;
+                if (!$vaBank && !empty($status->permata_va_number)) {
+                    $vaBank = 'permata';
+                }
                 if ($paymentType === 'bank_transfer' && $vaBank) {
                     $pembayaran->metode_bayar = strtoupper($vaBank) . ' VA';
                 } elseif ($paymentType === 'echannel') {
                     $pembayaran->metode_bayar = 'MANDIRI VA';
+                } elseif ($paymentType === 'cstore') {
+                    $store = $status->store ?? null;
+                    $pembayaran->metode_bayar = $store ? strtoupper($store) : 'CSTORE';
                 } elseif (!empty($paymentType)) {
                     $pembayaran->metode_bayar = strtoupper(str_replace('_', ' ', $paymentType));
+                } elseif ($isGenericMethod) {
+                    $pembayaran->metode_bayar = 'Midtrans';
                 }
 
                 $pembayaran->status_bayar = 'paid';
@@ -112,7 +129,11 @@ class PesananController extends Controller
                 $pesanan->load(['details.produk', 'pembayaran', 'pengiriman']);
             }
         } catch (\Throwable $e) {
-            \Illuminate\Support\Facades\Log::warning('Midtrans sync error for order ' . $pesanan->id_pesanan . ': ' . $e->getMessage());
+            if ($pembayaran->status_bayar === 'paid' && str_contains(strtolower((string) $pembayaran->metode_bayar), 'menunggu')) {
+                $pembayaran->metode_bayar = 'Midtrans';
+                $pembayaran->save();
+            }
+            \Illuminate\Support\Facades\Log::warning('Midtrans sync error for order ' . $pesanan->id_pesanan . ' (ref=' . ($pembayaran->ref_gateway ?? '-') . '): ' . $e->getMessage());
         }
     }
 public function status(Request $request, $id)

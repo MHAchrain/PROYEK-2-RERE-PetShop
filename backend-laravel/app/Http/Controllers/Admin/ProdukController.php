@@ -108,10 +108,10 @@ class ProdukController extends Controller
 
     public function destroy(Produk $produk)
     {
-        if ($produk->foto && Storage::disk('public')->exists($produk->foto)) {
-            Storage::disk('public')->delete($produk->foto);
-        }
+        // Hapus item produk ini dari keranjang pelanggan jika ada
+        \App\Models\KeranjangItem::where('id_produk', $produk->id_produk)->delete();
 
+        // Soft delete: produk hilang dari katalog, tapi tetap aman untuk riwayat pesanan
         $produk->delete();
 
         return redirect()->route('admin.produk.index')

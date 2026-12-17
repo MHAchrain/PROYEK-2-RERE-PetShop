@@ -210,6 +210,14 @@ class _CatalogPageState extends State<CatalogPage> {
             : null,
         actions: [
           IconButton(
+            tooltip: 'Refresh kategori & produk',
+            onPressed: () async {
+              await context.read<ProductProvider>().fetchHomeData();
+              _loadProducts();
+            },
+            icon: const Icon(Icons.refresh, color: AppColors.textPrimary),
+          ),
+          IconButton(
             tooltip: 'Filter produk',
             onPressed: _openFilters,
             icon: Stack(
@@ -246,15 +254,19 @@ class _CatalogPageState extends State<CatalogPage> {
   }
 
   Widget _buildCategoryFilter() {
+    final apiCategories = context.watch<ProductProvider>().categories;
+    final dynamicFilters = apiCategories.isNotEmpty
+        ? ['Semua', ...apiCategories.map((c) => c.name)]
+        : _categoryFilters;
     return Container(
       color: AppColors.white,
       height: 50,
       child: ListView.builder(
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        itemCount: _categoryFilters.length,
+        itemCount: dynamicFilters.length,
         itemBuilder: (context, i) {
-          final cat = _categoryFilters[i];
+          final cat = dynamicFilters[i];
           final isSelected = cat == _selectedCategory;
           return GestureDetector(
             onTap: () {

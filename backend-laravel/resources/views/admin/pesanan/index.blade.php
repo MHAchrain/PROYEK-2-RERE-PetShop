@@ -70,7 +70,11 @@
                                     'email' => $p->pelanggan->email ?? '-',
                                 ],
                                 'pembayaran' => [
-                                    'metode_bayar' => ($p->pembayaran && $p->pembayaran->metode_bayar === 'Midtrans Sandbox (Admin)') ? 'MANUAL' : strtoupper($p->pembayaran->metode_bayar ?? 'Online / Gateway'),
+                                    'metode_bayar' => ($p->pembayaran && $p->pembayaran->metode_bayar === 'Midtrans Sandbox (Admin)')
+                                        ? 'MANUAL'
+                                        : (($p->pembayaran && strtolower($p->pembayaran->status_bayar ?? '') === 'paid' && str_contains(strtolower($p->pembayaran->metode_bayar ?? ''), 'menunggu') && !empty($p->pembayaran->ref_gateway))
+                                            ? 'MIDTRANS'
+                                            : strtoupper($p->pembayaran->metode_bayar ?? 'Online / Gateway')),
                                     'status_bayar' => $p->pembayaran->status_bayar ?? 'pending',
                                 ],
                                 'pengiriman' => [
@@ -107,11 +111,11 @@
                                     $rawMetode = $p->pembayaran->metode_bayar ?? '';
                                     $bayarStatus = strtolower($p->pembayaran->status_bayar ?? 'pending');
                                     
-                                    // Logika tampilan metode: jika paid oleh admin/manual maka "MANUAL", jika belum bayar maka "Menunggu Pemilihan Metode"
+                                    // Logika tampilan metode: jika paid dari Midtrans tapi belum ada label metode spesifik, tampilkan MIDTRANS
                                     if ($bayarStatus === 'paid' || $bayarStatus === 'dibayar') {
                                         $displayMetode = !empty($rawMetode) && !str_contains(strtolower($rawMetode), 'menunggu')
                                             ? ($rawMetode === 'Midtrans Sandbox (Admin)' ? 'MANUAL' : strtoupper($rawMetode))
-                                            : 'MANUAL';
+                                            : (!empty($p->pembayaran?->ref_gateway) ? 'MIDTRANS' : 'MANUAL');
                                     } else {
                                         $displayMetode = !empty($rawMetode) ? strtoupper($rawMetode) : 'Menunggu Pemilihan Metode';
                                     }

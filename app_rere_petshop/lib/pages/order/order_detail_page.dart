@@ -43,6 +43,9 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
   Future<void> _load({bool showLoading = true}) async {
     if (showLoading && mounted) setState(() => _loading = true);
     try {
+      if (_order == null || _isPending) {
+        await _api.syncOrderPayment(widget.orderId);
+      }
       final result = await _api.getOrder(widget.orderId);
       if (mounted) setState(() { _order = result; _error = null; });
     } catch (error) {
@@ -52,18 +55,87 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
     }
   }
 
+  Future<void> _confirmAndPay() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Konfirmasi Pembayaran'),
+        content: const Text(
+          'Pesanan yang sudah dibayar tidak dapat dibatalkan. Lanjutkan ke pembayaran?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Batal'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Lanjutkan'),
+          ),
+        ],
+      ),
+    );
+    if (ok == true) await _retryPayment();
+  }
+
+  Future<void> _confirmCancelOrder() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Batalkan Pesanan'),
+        content: const Text('Yakin ingin membatalkan pesanan ini?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Tidak'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Ya, Batalkan'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    setState(() => _paying = true);
+    try {
+      await _api.cancelOrder(widget.orderId);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Pesanan berhasil dibatalkan')),
+        );
+        await _load();
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(e.toString())),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _paying = false);
+    }
+  }
+
   Future<void> _retryPayment() async {
     setState(() => _paying = true);
     try {
       final payment = await _api.createPayment(widget.orderId);
       if (!mounted) return;
-      await Navigator.push<void>(context, MaterialPageRoute(
-        builder: (_) => SnapPaymentPage(
-          url: payment['url']!,
-          snapToken: payment['token'],
-          orderId: widget.orderId,
+      final syncPayload = await Navigator.push<Map<String, dynamic>>(
+        context,
+        MaterialPageRoute(
+          builder: (_) => SnapPaymentPage(
+            url: payment['url']!,
+            snapToken: payment['token'],
+            orderId: widget.orderId,
+          ),
         ),
-      ));
+      );
+      if (syncPayload != null) {
+        await _api.syncOrderPayment(widget.orderId, payload: syncPayload);
+      }
       await _load();
     } catch (error) {
       if (mounted) {
@@ -119,22 +191,47 @@ class _OrderDetailPageState extends State<OrderDetailPage> {
         top: false,
         child: Padding(
           padding: const EdgeInsets.all(16),
-          child: SizedBox(
-            height: 48,
-            child: ElevatedButton.icon(
-              onPressed: _paying ? null : _retryPayment,
-              icon: _paying
-                  ? const SizedBox(
-                      width: 17,
-                      height: 17,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: Colors.white,
+          child: Row(
+            children: [
+              Expanded(
+                child: SizedBox(
+                  height: 48,
+                  child: OutlinedButton(
+                    onPressed: _paying ? null : _confirmCancelOrder,
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: Colors.red,
+                      side: const BorderSide(color: Colors.red),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
                       ),
-                    )
-                  : const Icon(Icons.lock_outline),
-              label: Text(_paying ? 'Memuat Pembayaran...' : 'Bayar Sekarang'),
-            ),
+                    ),
+                    child: const Text('Batalkan'),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                flex: 2,
+                child: SizedBox(
+                  height: 48,
+                  child: ElevatedButton.icon(
+                    onPressed: _paying ? null : _confirmAndPay,
+                    icon: _paying
+                        ? const SizedBox(
+                            width: 17,
+                            height: 17,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ),
+                          )
+                        : const Icon(Icons.lock_outline),
+                    label: Text(
+                        _paying ? 'Memuat Pembayaran...' : 'Bayar Sekarang'),
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
       );

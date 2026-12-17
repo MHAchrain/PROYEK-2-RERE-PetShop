@@ -153,9 +153,39 @@ class ApiService {
     }
   }
 
+  Future<void> syncOrderPayment(
+    int orderId, {
+    Map<String, dynamic>? payload,
+  }) async {
+    try {
+      await _dio.patch(
+        '/pembayaran/$orderId/sync',
+        data: payload ?? {},
+        options: await _authOptions(),
+      );
+    } catch (_) {}
+  }
+
   Future<void> confirmOrderReceived(int orderId) async {
     try {
       await _dio.post('/pesanan/$orderId/selesai', options: await _authOptions());
+    } on DioException catch (e) {
+      throw _handleError(e);
+    }
+  }
+
+  Future<void> cancelOrder(int orderId) async {
+    try {
+      await _dio.post('/pesanan/$orderId/batal', options: await _authOptions());
+    } on DioException catch (e) {
+      throw _handleError(e);
+    }
+  }
+
+  Future<void> cancelGroomingBooking(int bookingId) async {
+    try {
+      await _dio.post('/grooming/bookings/$bookingId/cancel',
+          options: await _authOptions());
     } on DioException catch (e) {
       throw _handleError(e);
     }

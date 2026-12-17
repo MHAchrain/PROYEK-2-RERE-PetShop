@@ -145,7 +145,7 @@ class _MainNavigationState extends State<MainNavigation> {
                   width: 44,
                   height: 34,
                   decoration: BoxDecoration(
-                    color: isSelected ? AppColors.primary : AppColors.primary.withValues(alpha: 0.12),
+                    color: isSelected ? AppColors.primary : Colors.transparent,
                     borderRadius: BorderRadius.circular(18),
                     boxShadow: isSelected
                         ? [
@@ -161,7 +161,7 @@ class _MainNavigationState extends State<MainNavigation> {
                     child: Icon(
                       Icons.auto_awesome_rounded,
                       size: 20,
-                      color: isSelected ? Colors.white : AppColors.primary,
+                      color: isSelected ? Colors.white : AppColors.textSecondary,
                     ),
                   ),
                 ),
@@ -170,8 +170,8 @@ class _MainNavigationState extends State<MainNavigation> {
                   'ARPET',
                   style: TextStyle(
                     fontSize: 11,
-                    fontWeight: FontWeight.bold,
-                    color: isSelected ? AppColors.primary : AppColors.primary,
+                    fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
+                    color: isSelected ? AppColors.primary : AppColors.textSecondary,
                   ),
                 ),
               ],

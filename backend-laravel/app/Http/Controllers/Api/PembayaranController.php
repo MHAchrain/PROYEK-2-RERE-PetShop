@@ -46,20 +46,20 @@ class PembayaranController extends Controller
     protected function formatPaymentMethod(string $paymentType, ?string $bank = null, ?string $store = null): string
     {
         return match ($paymentType) {
-            'bank_transfer' => trim(($bank ? strtoupper($bank) . ' ' : '') . 'Virtual Account'),
-            'echannel' => 'Mandiri Bill Payment',
+            'bank_transfer' => trim(($bank ? strtoupper($bank) . ' ' : '') . 'VA'),
+            'echannel' => 'MANDIRI VA',
             'qris' => 'QRIS',
-            'gopay' => 'GoPay',
-            'shopeepay' => 'ShopeePay',
-            'cstore' => $store ? ucfirst($store) : 'Convenience Store',
-            'akulaku' => 'Akulaku',
-            'credit_card' => 'Kartu Kredit',
-            'bca_klikpay' => 'BCA KlikPay',
-            'bca_klikbca' => 'KlikBCA',
-            'bri_epay' => 'BRI e-Pay',
-            'cimb_clicks' => 'CIMB Clicks',
-            'danamon_online' => 'Danamon Online',
-            default => ucwords(str_replace('_', ' ', $paymentType)),
+            'gopay' => 'GOPAY',
+            'shopeepay' => 'SHOPEEPAY',
+            'cstore' => $store ? strtoupper($store) : 'CSTORE',
+            'akulaku' => 'AKULAKU',
+            'credit_card' => 'KARTU KREDIT',
+            'bca_klikpay' => 'BCA KLIKPAY',
+            'bca_klikbca' => 'KLIKBCA',
+            'bri_epay' => 'BRI E-PAY',
+            'cimb_clicks' => 'CIMB CLICKS',
+            'danamon_online' => 'DANAMON ONLINE',
+            default => strtoupper(str_replace('_', ' ', $paymentType)),
         };
     }
 
@@ -73,6 +73,8 @@ class PembayaranController extends Controller
 
         if ($paymentType === 'echannel') {
             $bank = 'mandiri';
+        } elseif ($paymentType === 'bank_transfer' && !$bank && !empty($vaNumbers['permata_va_number'])) {
+            $bank = 'permata';
         }
 
         return $this->formatPaymentMethod($paymentType, $bank, $store);
@@ -82,7 +84,7 @@ class PembayaranController extends Controller
     {
         return match ($transactionStatus) {
             'capture' => $fraudStatus === 'challenge' ? 'pending' : 'paid',
-            'settlement' => 'paid',
+            'settlement', 'success' => 'paid',
             'cancel', 'deny', 'expire' => 'failed',
             'pending' => 'pending',
             default => null,
@@ -319,6 +321,38 @@ class PembayaranController extends Controller
             ], 404);
         }
 
+        // Jika client tidak mengirim transaction_status atau payment_type (misal redirect mobile),
+        // cek ke Midtrans Status API menggunakan ref_gateway (order_id Midtrans).
+        if ((empty($validated['transaction_status']) || empty($validated['payment_type'])) && !empty($pembayaran->ref_gateway)) {
+            $serverKey = (string) (config('midtrans.server_key') ?: config('services.midtrans.server_key', ''));
+            $isProd = (bool) (config('midtrans.isproduction') ?? config('services.midtrans.is_production', false));
+            if ($serverKey !== '') {
+                $baseUrl = $isProd
+                    ? 'https://api.midtrans.com/v2'
+                    : 'https://api.sandbox.midtrans.com/v2';
+                try {
+                    $res = \Illuminate\Support\Facades\Http::withBasicAuth($serverKey, '')
+                        ->timeout(10)
+                        ->get("{$baseUrl}/{$pembayaran->ref_gateway}/status");
+                    if ($res->successful()) {
+                        $mData = $res->json();
+                        if (!empty($mData['transaction_status'])) {
+                            $validated['transaction_status'] = $validated['transaction_status'] ?: $mData['transaction_status'];
+                            $validated['payment_type'] = $validated['payment_type'] ?: ($mData['payment_type'] ?? null);
+                            $validated['fraud_status'] = $validated['fraud_status'] ?: ($mData['fraud_status'] ?? null);
+                            $validated['store'] = $validated['store'] ?: ($mData['store'] ?? null);
+                            $validated['va_numbers'] = $validated['va_numbers'] ?: ($mData['va_numbers'] ?? null);
+                            if (empty($validated['va_numbers']) && !empty($mData['permata_va_number'])) {
+                                $validated['va_numbers'] = [['bank' => 'permata']];
+                            }
+                        }
+                    }
+                } catch (\Throwable $e) {
+                    \Illuminate\Support\Facades\Log::warning('Midtrans status check failed: ' . $e->getMessage());
+                }
+            }
+        }
+
         $resolvedMethod = $this->resolveMidtransMethodFromData(
             $validated['payment_type'] ?? null,
             $validated['va_numbers'] ?? null,
@@ -331,6 +365,8 @@ class PembayaranController extends Controller
 
         if ($resolvedMethod) {
             $pembayaran->metode_bayar = $resolvedMethod;
+        } elseif ($resolvedStatus === 'paid' && (empty($pembayaran->metode_bayar) || str_contains(strtolower($pembayaran->metode_bayar), 'menunggu'))) {
+            $pembayaran->metode_bayar = !empty($pembayaran->ref_gateway) ? 'Midtrans' : 'MANUAL';
         }
 
         if ($resolvedStatus) {

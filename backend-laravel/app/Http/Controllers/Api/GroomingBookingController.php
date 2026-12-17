@@ -324,7 +324,9 @@ class GroomingBookingController extends Controller
 
             if (in_array($txStatus, ['settlement', 'capture'], true)) {
                 $b->payment_status = 'paid';
-                $b->status = 'terjadwal';
+                if ($b->status === 'menunggu_pembayaran') {
+                    $b->status = 'terjadwal';
+                }
                 $b->save();
             }
         } catch (\Throwable $e) {
