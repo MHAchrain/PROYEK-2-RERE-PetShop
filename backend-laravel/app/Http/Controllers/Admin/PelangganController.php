@@ -37,7 +37,10 @@ class PelangganController extends Controller
 
     public function show(Pelanggan $pelanggan)
     {
-        $pelanggan->load(['groomingBookings.service']);
+        $pelanggan->load([
+            'groomingBookings.service',
+            'pesanans' => fn ($q) => $q->with(['pembayaran', 'details.produk'])->orderByDesc('id_pesanan'),
+        ]);
         return view('admin.pelanggan.show', compact('pelanggan'));
     }
 

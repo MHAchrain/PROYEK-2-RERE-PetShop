@@ -56,12 +56,14 @@ class ProdukController extends Controller
     public function store(Request $request)
     {
         $validated = $request->validate([
-            'nama_produk' => ['required', 'string', 'max:255'],
+            'nama_produk' => ['required', 'string', 'max:255', 'unique:produk,nama_produk,NULL,id_produk,deleted_at,NULL'],
             'id_kategori' => ['required', 'exists:kategori,id_kategori'],
             'harga' => ['required', 'numeric', 'min:0'],
             'stok' => ['required', 'integer', 'min:0'],
             'deskripsi' => ['nullable', 'string'],
             'foto' => ['nullable', 'image', 'mimes:jpeg,png,jpg,webp', 'max:4096'],
+        ], [
+            'nama_produk.unique' => 'Produk dengan nama tersebut sudah ada.',
         ]);
 
         if ($request->hasFile('foto')) {
@@ -84,12 +86,14 @@ class ProdukController extends Controller
     public function update(Request $request, Produk $produk)
     {
         $validated = $request->validate([
-            'nama_produk' => ['required', 'string', 'max:255'],
+            'nama_produk' => ['required', 'string', 'max:255', 'unique:produk,nama_produk,' . $produk->id_produk . ',id_produk,deleted_at,NULL'],
             'id_kategori' => ['required', 'exists:kategori,id_kategori'],
             'harga' => ['required', 'numeric', 'min:0'],
             'stok' => ['required', 'integer', 'min:0'],
             'deskripsi' => ['nullable', 'string'],
             'foto' => ['nullable', 'image', 'mimes:jpeg,png,jpg,webp', 'max:4096'],
+        ], [
+            'nama_produk.unique' => 'Produk dengan nama tersebut sudah ada.',
         ]);
 
         if ($request->hasFile('foto')) {
@@ -136,7 +140,6 @@ class ProdukController extends Controller
                     'Kategori' => $p->kategori->nama_kategori ?? '-',
                     'Harga (Rp)' => (float) $p->harga,
                     'Stok' => (int) $p->stok,
-                    'Path Foto' => (string) $p->foto,
                 ]);
             }
         });
@@ -157,9 +160,10 @@ class ProdukController extends Controller
         ]);
 
         $path = $request->file('file')->getRealPath();
+        $extension = strtolower($request->file('file')->getClientOriginalExtension());
 
         try {
-            $rows = SimpleExcelReader::create($path)->getRows();
+            $rows = SimpleExcelReader::create($path, $extension)->getRows();
             $count = 0;
 
             foreach ($rows as $row) {
@@ -176,7 +180,6 @@ class ProdukController extends Controller
 
                 $harga = (float) ($row['Harga (Rp)'] ?? $row['harga'] ?? 0);
                 $stok = (int) ($row['Stok'] ?? $row['stok'] ?? 0);
-                $deskripsi = trim($row['Deskripsi'] ?? $row['deskripsi'] ?? '');
 
                 Produk::updateOrCreate(
                     ['nama_produk' => $namaProduk],
@@ -184,7 +187,6 @@ class ProdukController extends Controller
                         'id_kategori' => $kategori?->id_kategori ?? Kategori::first()?->id_kategori ?? 1,
                         'harga' => $harga,
                         'stok' => $stok,
-                        'deskripsi' => $deskripsi,
                     ]
                 );
 

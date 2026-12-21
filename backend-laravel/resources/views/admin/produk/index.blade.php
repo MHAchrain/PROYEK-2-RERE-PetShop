@@ -171,7 +171,7 @@
                 <input type="file" name="file" required accept=".xlsx,.csv,.xls"
                     class="w-full text-xs text-slate-500 file:mr-3 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-brand-50 file:text-brand-700 hover:file:bg-brand-100 border border-slate-200 rounded-xl p-2 cursor-pointer">
                 <p class="text-[11px] text-slate-400 mt-2">
-                    Kolom yang didukung: <strong>Nama Produk, Kategori, Harga (Rp), Stok, Deskripsi</strong>.
+                    Kolom yang didukung: <strong>Nama Produk, Kategori, Harga (Rp), Stok</strong>.
                 </p>
             </div>
 

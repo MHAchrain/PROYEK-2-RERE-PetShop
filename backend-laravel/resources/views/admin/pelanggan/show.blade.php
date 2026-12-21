@@ -48,8 +48,9 @@
             </div>
         </div>
 
-        <!-- RIWAYAT BOOKING GROOMING (2 Col) -->
-        <div class="lg:col-span-2 bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+        <!-- KOLOM KANAN: RIWAYAT BOOKING GROOMING & RIWAYAT PESANAN TOKO (2 Col) -->
+        <div class="lg:col-span-2 space-y-6">
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
             <div class="p-5 border-b border-slate-200">
                 <h3 class="text-sm font-bold text-slate-900">Riwayat Booking Grooming</h3>
             </div>
@@ -92,6 +93,90 @@
                     </tbody>
                 </table>
             </div>
+        </div>
+
+        <!-- RIWAYAT PESANAN TOKO -->
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+            <div class="p-5 border-b border-slate-200">
+                <h3 class="text-sm font-bold text-slate-900">Riwayat Pesanan Toko</h3>
+            </div>
+            <div class="overflow-x-auto">
+                <table class="w-full text-left text-sm text-slate-600">
+                    <thead class="bg-slate-50 text-[11px] font-bold text-slate-400 uppercase tracking-wider border-b border-slate-200">
+                        <tr>
+                            <th class="py-3 px-5">Kode</th>
+                            <th class="py-3 px-5">Tanggal</th>
+                            <th class="py-3 px-5">Produk</th>
+                            <th class="py-3 px-5">Total</th>
+                            <th class="py-3 px-5">Pembayaran</th>
+                            <th class="py-3 px-5">Status</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100">
+                        @forelse($pelanggan->pesanans as $order)
+                            <tr class="hover:bg-slate-50/50">
+                                <td class="py-3.5 px-5 font-bold text-slate-800 whitespace-nowrap">
+                                    ORD-{{ str_pad((string) $order->id_pesanan, 4, '0', STR_PAD_LEFT) }}
+                                </td>
+                                <td class="py-3.5 px-5 text-xs text-slate-600 whitespace-nowrap">
+                                    {{ $order->tanggal_pesanan ?? ($order->created_at ? $order->created_at->format('Y-m-d H:i') : '-') }}
+                                </td>
+                                <td class="py-3.5 px-5 text-xs">
+                                    @php
+                                        $firstDetail = $order->details->first();
+                                        $extraCount = max(0, $order->details->count() - 1);
+                                    @endphp
+                                    <span class="font-medium text-slate-800">
+                                        {{ $firstDetail?->produk?->nama_produk ?? '-' }}
+                                    </span>
+                                    @if($extraCount > 0)
+                                        <span class="text-[11px] text-slate-400">(+{{ $extraCount }} lainnya)</span>
+                                    @endif
+                                </td>
+                                <td class="py-3.5 px-5 font-bold text-slate-900 whitespace-nowrap">
+                                    Rp {{ number_format((float) $order->total, 0, ',', '.') }}
+                                </td>
+                                <td class="py-3.5 px-5 text-xs">
+                                    @php
+                                        $payStatus = strtolower($order->pembayaran->status_bayar ?? 'pending');
+                                        $payMetode = strtoupper($order->pembayaran->metode_bayar ?? 'MENUNGGU');
+                                        $payColor = match($payStatus) {
+                                            'paid', 'dibayar' => 'bg-emerald-50 text-emerald-700 border-emerald-200',
+                                            'failed', 'cancel', 'gagal' => 'bg-red-50 text-red-700 border-red-200',
+                                            default => 'bg-amber-50 text-amber-700 border-amber-200',
+                                        };
+                                    @endphp
+                                    <span class="block text-[11px] font-semibold text-slate-700">{{ $payMetode }}</span>
+                                    <span class="inline-block mt-0.5 px-2 py-0.5 text-[10px] font-bold rounded border {{ $payColor }}">
+                                        {{ strtoupper($payStatus) }}
+                                    </span>
+                                </td>
+                                <td class="py-3.5 px-5">
+                                    @php
+                                        $ordStatus = strtolower($order->status_pesanan ?? 'baru');
+                                        $ordColor = match($ordStatus) {
+                                            'selesai' => 'bg-emerald-50 text-emerald-700',
+                                            'batal' => 'bg-red-50 text-red-700',
+                                            'dikirim' => 'bg-indigo-50 text-indigo-700',
+                                            default => 'bg-sky-50 text-sky-700',
+                                        };
+                                    @endphp
+                                    <span class="px-2.5 py-1 text-[11px] font-bold rounded-full {{ $ordColor }}">
+                                        {{ ucfirst(str_replace('_', ' ', $ordStatus)) }}
+                                    </span>
+                                </td>
+                            </tr>
+                        @empty
+                            <tr>
+                                <td colspan="6" class="text-center py-8 text-slate-400 text-xs">
+                                    Belum ada riwayat pesanan toko untuk pelanggan ini.
+                                </td>
+                            </tr>
+                        @endforelse
+                    </tbody>
+                </table>
+            </div>
+        </div>
         </div>
     </div>
 

@@ -22,4 +22,9 @@ class Pelanggan extends Model
     {
         return $this->hasMany(GroomingBooking::class, 'id_pelanggan', 'id_pelanggan');
     }
+
+    public function pesanans()
+    {
+        return $this->hasMany(Pesanan::class, 'id_pelanggan', 'id_pelanggan');
+    }
 }
